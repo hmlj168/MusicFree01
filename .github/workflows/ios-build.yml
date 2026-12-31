@@ -20,6 +20,14 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Select latest installed Xcode 26
+        run: |
+          set -eu
+          XCODE=$(python3 -c 'import glob,re; print(max(glob.glob("/Applications/Xcode_26*.app"), key=lambda p:tuple(map(int,re.findall(r"[0-9]+",p)))))')
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          swift --version
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
