@@ -3,14 +3,14 @@ on: workflow_dispatch
 permissions:
   contents: read
 concurrency:
-  group: build-arm26-${{ github.ref }}
+  group: build-intel-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-ios:
     name: Build Unsigned Release IPA (arm64)
     if: github.event_name == 'push' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 90
 
     steps:
@@ -37,6 +37,18 @@ jobs:
       - name: Install JS dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Adapt Expo JSI synchronous slot capture for Swift 6.2
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift')
+          s = p.read_text()
+          old = 'try JavaScriptActor.assumeIsolated {\n        try encode(JavaScriptValue.Slot(slot), runtime)'
+          assert s.count(old) == 1
+          # 仅传递地址整数，指针仍在原同步闭包内使用，不改变分配及释放时机。
+          new = 'let slotAddress = UInt(bitPattern: slot)\n      try JavaScriptActor.assumeIsolated {\n        let localSlot = UnsafeMutablePointer<facebook.jsi.Value>(bitPattern: slotAddress)!\n        try encode(JavaScriptValue.Slot(localSlot), runtime)'
+          p.write_text(s.replace(old, new))
+          PY
       - name: Pin NODE_BINARY for Xcode script phases
         run: |
           set -euo pipefail
